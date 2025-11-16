@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<title>POHON KINERJA-CASCADING</title>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+    body { font-family: Arial, sans-serif; padding: 25px; }
+    h1 { margin-bottom: 25px; }
+
+    .controls { margin-bottom: 20px; }
+    .controls button {
+        padding: 8px 12px;
+        margin-right: 10px;
+        border: none;
+        border-radius: 5px;
+        cursor: pointer;
+        background: #007bff;
+        color: #fff;
+    }
+
+    .controls .pdf-btn { background: #d9534f; }
+
+    /* BOX LEVEL */
+    .box {
+        border: 1px solid #bbb;
+        padding: 12px;
+        margin: 12px 0;
+        border-radius: 6px;
+        background: #f9f9f9;
+    }
+
+    textarea {
+        width: 100%;
+        resize: vertical;
+        border: 1px solid #999;
+        padding: 6px;
+        margin-top: 6px;
+        box-sizing: border-box;
+    }
+    
+    .box strong { display: block; margin-bottom: 5px; } /* Untuk judul kotak */
+
+    .add-btn, .del-btn {
+        margin-top: 6px;
+        padding: 6px 10px;
+        border: none;
+        cursor: pointer;
+        border-radius: 4px;
+    }
+
+    .add-btn { background: #007bff; color: white; }
+    .del-btn { background: #d9534f; color: white; }
+
+    .child-container {
+        margin-left: 25px;
+        padding-left: 15px;
+        border-left: 2px solid #ccc;
+    }
+
+    /* === PERBAIKAN UNTUK PRINT (PDF) === */
+    @media print {
+        body { font-size: 10pt; color: #000; } /* Font lebih kecil untuk cetak */
+        h1 { margin-top: 0; padding-top: 0; }
+        .controls, .add-btn, .del-btn { display: none !important; }
+        .box {
+            border: 1px solid #ddd; /* Border kotak lebih halus */
+            background: #fff; /* Hilangkan background abu-abu */
+            padding: 8px; /* Padding lebih kecil */
+            margin: 5px 0;
+        }
+        textarea {
+            border: none;
+            padding: 0;
+            margin: 0;
+            font-size: 10pt;
+            min-height: 20px; /* Minimal tinggi agar isinya terlihat */
+            overflow: visible; /* Penting untuk melihat semua konten */
+        }
+        .child-container {
+            margin-left: 15px;
+            padding-left: 10px;
+            border-left: 1px dashed #555; /* Menggunakan garis putus-putus atau solid tipis */
+        }
+        /* Memastikan hierarki terlihat jelas saat dicetak */
+        .box > strong + textarea {
+            display: block;
+            margin-top: 0;
+        }
+        @page { 
+    size: F4 portrait; 
+    margin: 15mm; 
+} /* Margin 15mm untuk semua sisi (Atas, Kanan, Bawah, Kiri) */
+        
+    }
+</style>
+</head>
+<body onload="loadData()">
+
+<h1>POHON KINERJA-CASCADING</h1>
+<p>SKA, RHK, Output, Target, RA </p>
+
+<div class="controls">
+    <button onclick="addSKA()">+ Tambah SKA</button>
+    <button class="pdf-btn" onclick="window.print()">📄 Cetak PDF</button>
+   
+</div>
+
+<div id="ska-container"></div>
+
+<script>
+/* ==============================
+    FUNGSI MEMBUAT BOX
+================================= */
+function createBox(title) {
+    const box = document.createElement("div");
+    box.className = "box";
+
+    box.innerHTML = `
+        <strong>${title}</strong>
+        <textarea placeholder="Isi ${title}..." oninput="saveData()"></textarea>
+        <button class="del-btn" onclick="deleteBox(this)">Hapus</button>
+        <div class="child-container"></div>
+    `;
+
+    return box;
+}
+
+function deleteBox(btn) {
+    btn.parentElement.remove();
+    saveData();
+}
+
+/* ==============================
+    FUNGSI TAMBAH LEVEL
+================================= */
+function addSKA() {
+    const ska = createBox("Sasaran Kinerja Atasan (SKA)"); // Tambah identifikasi
+    const btn = document.createElement("button");
+    btn.className = "add-btn";
+    btn.textContent = "+ Tambah RHK";
+    btn.onclick = () => addRHK(ska.querySelector(".child-container"));
+
+    ska.appendChild(btn);
+    document.getElementById("ska-container").appendChild(ska);
+    saveData();
+}
+
+function addRHK(container) {
+    const rhk = createBox("Rencana Hasil Kerja (RHK)");
+    const btn = document.createElement("button");
+    btn.className = "add-btn";
+    btn.textContent = "+ Tambah Output";
+    btn.onclick = () => addOutput(rhk.querySelector(".child-container"));
+
+    rhk.appendChild(btn);
+    container.appendChild(rhk);
+    saveData();
+}
+
+function addOutput(container) {
+    const output = createBox("Output");
+    const btn = document.createElement("button");
+    btn.className = "add-btn";
+    btn.textContent = "+ Tambah Target";
+    btn.onclick = () => addTarget(output.querySelector(".child-container"));
+
+    output.appendChild(btn);
+    container.appendChild(output);
+    saveData();
+}
+
+function addTarget(container) {
+    const target = createBox("Target");
+    const btn = document.createElement("button");
+    btn.className = "add-btn";
+    btn.textContent = "+ Tambah Rencana Aksi";
+    btn.onclick = () => addRA(target.querySelector(".child-container"));
+
+    target.appendChild(btn);
+    container.appendChild(target);
+    saveData();
+}
+
+function addRA(container) {
+    const ra = createBox("Rencana Aksi (RA)");
+    const childContainer = ra.querySelector(".child-container");
+    if (childContainer) childContainer.remove(); // paling bawah
+    container.appendChild(ra);
+    saveData();
+}
+
+/* ==============================
+    LOCAL STORAGE: SAVE & LOAD
+================================= */
+function saveData() {
+    // Memastikan hanya konten yang disimpan, bukan event handler
+    const tempContainer = document.createElement('div');
+    tempContainer.innerHTML = document.getElementById("ska-container").innerHTML;
+    tempContainer.querySelectorAll('.add-btn, .del-btn').forEach(btn => btn.remove());
+    localStorage.setItem("pohonKinerja", tempContainer.innerHTML);
+}
+
+function loadData() {
+    const saved = localStorage.getItem("pohonKinerja");
+    if (saved) {
+        document.getElementById("ska-container").innerHTML = saved;
+        restoreEvents();
+    }
+}
+
+function restoreEvents() {
+    // Untuk SKA
+    document.querySelectorAll("#ska-container > .box").forEach(ska => {
+        let btn = ska.querySelector(".add-btn");
+        if (!btn) {
+            btn = document.createElement("button");
+            btn.className = "add-btn";
+            btn.textContent = "+ Tambah RHK";
+            ska.appendChild(btn);
+        }
+        btn.onclick = () => addRHK(ska.querySelector(".child-container"));
+    });
+
+    // Untuk RHK
+    document.querySelectorAll(".child-container > .box").forEach(box => {
+        const title = box.querySelector('strong').textContent.trim();
+        let btn = box.querySelector(".add-btn");
+        const container = box.querySelector(".child-container");
+
+        if (title.includes("RHK") && !btn) {
+            btn = document.createElement("button");
+            btn.className = "add-btn";
+            btn.textContent = "+ Tambah Output";
+            box.appendChild(btn);
+            btn.onclick = () => addOutput(container);
+        } else if (title.includes("Output") && !btn) {
+            btn = document.createElement("button");
+            btn.className = "add-btn";
+            btn.textContent = "+ Tambah Target";
+            box.appendChild(btn);
+            btn.onclick = () => addTarget(container);
+        } else if (title.includes("Target") && !btn) {
+            btn = document.createElement("button");
+            btn.className = "add-btn";
+            btn.textContent = "+ Tambah Rencana Aksi";
+            box.appendChild(btn);
+            btn.onclick = () => addRA(container);
+        }
+    });
+
+    // Restore event listeners untuk elemen yang sudah ada (delete dan input)
+    document.querySelectorAll("textarea").forEach(t => t.oninput = saveData);
+    document.querySelectorAll(".del-btn").forEach(btn => btn.onclick = () => deleteBox(btn));
+}
+
+
+/* ==============================
+    EXPORT EXCEL (DIPERBAIKI)
+================================= */
+
+/* ==============================
+    LOAD SAAT AWAL
+================================= */
+// Panggil loadData saat body dimuat
+</script>
+
+</body>
+</html>
